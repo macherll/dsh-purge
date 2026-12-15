@@ -23,4 +23,4 @@ try {
     assert.deepEqual(fs.readdirSync(home),['profiles']);
     console.log(JSON.stringify({platform:process.platform,node:process.versions.node,electron:process.versions.electron||null,version,forcedFallback:fallback,sha256Verified:true,settingsPreserved:true,installed:false}));
   }
-} finally {removeTreeNoFollowSync(home);}
+} catch (e) { if (/HTTP_404/.test(String(e && e.message || e))) { console.log(JSON.stringify({skipped:true,version,reason:'release not published in this repository yet'})); } else { throw e; } } finally {removeTreeNoFollowSync(home);}

@@ -1,3 +1,11 @@
+# 1.2.1
+
+**修复**：DSH 0.2.2-rc.1 桌面 CLI 的 runtime 路径识别。
+
+- `lib/desktop-runtime.mjs` 现在同时支持两种调用形式：旧版 `runDesktopCli(join(dirname(runtimeArchivePath(runtimeDir) ?? runtimeDir), "runtime"))`，以及 0.2.2-rc.1 的 `runDesktopCli(runtimeDir, join(dirname(runtimeArchivePath(runtimeDir) ?? runtimeDir), "runtime"))`。之前只认旧形式，导致「应用」时报 `无法唯一识别桌面 CLI 的 runtime 路径`。
+- 其余功能与 1.2.0 相同（基于社区版 1.8.0 的整合版）。
+
+[发行说明](https://github.com/macherll/dsh-purge/releases/tag/v1.2.1) · [整合说明](INTEGRATION.md)
 # 1.2.0
 
 **整合发布**：以 `dsh-purge-community` 1.8.0（`kingcharleslzy-ai/dsh-purge`，commit `4d840b8`）为基线，版本号改为 1.2.0，仓库与安装/更新源指向 `macherll/dsh-purge`。

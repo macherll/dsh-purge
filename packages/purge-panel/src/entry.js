@@ -80,9 +80,7 @@ function NoticePage() {
     WelcomeNotice,
     {
       inline: true,
-      repo: __COMMUNITY__
-        ? "https://github.com/macherll/dsh-purge"
-        : undefined,
+      repo: __COMMUNITY__ ? "https://github.com/macherll/dsh-purge" : undefined,
     },
     h(PurgePage),
   );

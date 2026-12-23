@@ -6,6 +6,7 @@
 
 ## 〇、1.2.2 更新（2026-12-23）
 
+- 1.2.3：在 1.2.2 基础上正式编号（市场索引版本过滤修复、Qwen 快照兜底、面板包版本对齐、上游版本号标注），无功能回退。
 - 上游基线升级为 `dsh-purge-community` **1.8.22**（`kingcharleslzy-ai/dsh-purge`，tag `v1.8.22`），由 1.8.0 经三方合并（base 1.8.0 / ours 1.2.1 / theirs 1.8.22）得到。
 - 保留本仓库身份：安装脚本、更新源、市场索引、面板链接仍指向 `macherll/dsh-purge`；`lib/community.js` 的 `LEGACY_REPOSITORY` 与 `scripts/bootstrap-install.mjs` 仍接受 `kingcharleslzy-ai/dsh-purge` 的旧包身份；历史上游 PR/Issue 链接保留原样。
 - `lib/community.js` 的旧依赖规格迁移（`fromRelease`）现同时识别 `macherll/dsh-purge` 与 `kingcharleslzy-ai/dsh-purge` 的发行下载地址。

@@ -1,3 +1,34 @@
+# 1.2.3
+
+**版本区分发布**：把 1.2.2 之后合入 master 的修复正式编号为 1.2.3，功能基线仍是社区版 1.8.22。
+
+## 本版变化
+
+- **市场索引**：`scripts/build-market.mjs` 按本仓库版本线接受 ≥1.2.0 的正式 tag（此前沿用上游 ≥1.6.5 过滤，索引一直为空、Pages 发布失败）。
+- **市场兜底**：Qwen 市场源不可达或非 200 时回退到 `market/qwen-snapshot.json`，不再中断整条索引构建；新增对应测试。
+- **面板包**：`dsh-purge-panel` 版本对齐到 1.2.3 并重建其 bundle。
+- **文档**：`AGENTS.md` / `docs/compatibility.md` 中的 1.7.x / 1.8.x 兼容说明标注为「上游」；`AGENTS.md` 0.2.2-rc.3 行补丁数修正为 73。
+- 其余功能与 1.2.2 相同（基于社区版 1.8.22）。
+
+## 验证（本机，Node v24.19.0）
+
+| 检查 | 结果 |
+| --- | --- |
+| `node scripts/check-docs.mjs` | 通过：文档版本一致，1.2.3 |
+| `npm run check:client` / panel `build.mjs --check` | 通过 |
+| `npm run test:ui` | 通过 |
+| `npm --prefix packages/purge-panel test` | 46 通过 / 0 失败 |
+| `npm run smoke` | 通过 |
+| `npm test` | 1082 项：1023 通过、9 失败、50 跳过 |
+
+9 项失败均为本机环境限制（PowerShell 执行策略禁止 `.ps1` 夹具、Windows 符号链接 EPERM），与本次改动无关。
+
+## 已知限制
+
+- 兼容声明仍为 `>=0.2.1-rc.1 <0.4.0-0`，已验证到 DSH Desktop 0.3.0-rc.4；rc.5 与 0.3 正式版为「未验证」。
+- 未改动 `legacy/` 归档内容。
+
+[发行说明](https://github.com/macherll/dsh-purge/releases/tag/v1.2.3) · [整合说明](INTEGRATION.md)
 # 1.2.2
 
 **整合发布**：以 `dsh-purge-community` **1.8.22**（`kingcharleslzy-ai/dsh-purge`，tag `v1.8.22`）为基线，版本号 1.2.1 → 1.2.2，安装、更新与市场来源仍指向 `macherll/dsh-purge`。

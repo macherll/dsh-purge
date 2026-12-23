@@ -22,6 +22,27 @@ test('each release uses its own declared compatibility; historical absence keeps
  assert.equal(versions.find(v=>v.version==='1.6.5').engines.dsh,'>=0.2.1-rc.1 <0.2.2-0');
 });
 
+test("qwen market falls back to the local snapshot when the live source is unavailable", async () => {
+  const { loadQwenMarket } = await import("../scripts/build-market.mjs");
+  const { mkdtempSync, writeFileSync, rmSync } = await import("node:fs");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const dir = mkdtempSync(path.join(os.tmpdir(), "purge-qwen-"));
+  try {
+    const snapshot = path.join(dir, "snapshot.json");
+    writeFileSync(snapshot, JSON.stringify({ format: 1, plugins: [{ name: "dsh-qwen-studio" }] }));
+    const logs = [];
+    const log = (m) => logs.push(m);
+    const offline = await loadQwenMarket({ request: async () => { throw Object.assign(new Error("offline"), { name: "TimeoutError" }); }, snapshot, log });
+    assert.equal(offline.plugins[0].name, "dsh-qwen-studio");
+    const httpError = await loadQwenMarket({ request: async () => ({ ok: false, status: 503 }), snapshot, log });
+    assert.equal(httpError.plugins.length, 1);
+    const live = await loadQwenMarket({ request: async () => ({ ok: true, json: async () => ({ format: 1, plugins: [] }) }), snapshot, log });
+    assert.equal(live.plugins.length, 0);
+    assert.equal(logs.length, 2);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
 test("the install manifest pins the package archive to its own release tag", async () => {
   const {readFile} = await import("node:fs/promises");
   const pkg = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));

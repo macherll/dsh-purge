@@ -35,6 +35,24 @@ export function buildMarket(releases, git = (args) => execFileSync("git", args, 
       icon: "data:image/svg+xml;base64," + Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#166534"/><text x="32" y="45" text-anchor="middle" fill="white" font-size="44" font-family="sans-serif">P</text></svg>').toString("base64"),
       versions }] };
 }
+const QWEN_URL = "https://kingcharleslzy-ai.github.io/DSH-Spicy/index.json";
+const QWEN_SNAPSHOT = new URL("../market/qwen-snapshot.json", import.meta.url);
+/** 优先取实时 Qwen 市场；网络失败或非 200 时回退到仓库内快照，避免整条市场构建中断。 */
+export async function loadQwenMarket({ request = fetch, snapshot = QWEN_SNAPSHOT, log = console.log } = {}) {
+  const readSnapshot = () => JSON.parse(fs.readFileSync(snapshot, "utf8"));
+  let response;
+  try {
+    response = await request(QWEN_URL, { signal: AbortSignal.timeout(30000), redirect: "error" });
+  } catch (error) {
+    log(`Qwen market fetch failed (${error?.name || "Error"}); using local snapshot`);
+    return readSnapshot();
+  }
+  if (!response.ok) {
+    log(`Qwen market HTTP ${response.status}; using local snapshot`);
+    return readSnapshot();
+  }
+  return response.json();
+}
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   const input = process.argv.indexOf("--releases");
   let releases;
@@ -48,10 +66,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   }
   const out = process.env.MARKET_OUTPUT || "market-dist";
   const index = buildMarket(releases);
-  const qwenURL = "https://kingcharleslzy-ai.github.io/DSH-Spicy/index.json";
-  const qwenResponse = await fetch(qwenURL, { signal: AbortSignal.timeout(30000), redirect: "error" });
-  if (!qwenResponse.ok) throw Error(`Qwen market HTTP ${qwenResponse.status}; existing published index remains intact`);
-  const qwen = await qwenResponse.json();
+  const qwen = await loadQwenMarket();
   const plugin = qwen.plugins?.find(p => p.name === "dsh-qwen-studio");
   if (qwen.format !== 1 || !plugin || plugin.repository?.url !== "https://github.com/kingcharleslzy-ai/DSH-Spicy" ||
     !plugin.versions?.length || plugin.versions.some(v => v.source?.type !== "git" || v.source?.url !== plugin.repository.url || !/^[a-f0-9]{40}$/.test(v.source.commit)))

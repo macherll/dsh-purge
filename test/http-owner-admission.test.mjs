@@ -264,7 +264,7 @@ test('overlapping host writes are rejected after admission and a failed Apply re
   const res=response();
   const pending=f.routes.get(path).handler(req,res);
   try {
-    for(const url of [path,'/dsh-purge/revert','/dsh-purge/uninstall']){
+    for(const url of [path,'/dsh-purge/pause','/dsh-purge/revert','/dsh-purge/uninstall']){
       const busy=await f.call(url);
       assert.equal(busy.status,409);
       assert.equal(JSON.parse(busy.body).code,'host_busy');
@@ -302,6 +302,7 @@ test('the separate UI primes delayed owner injection before serving its first re
     webServer:{register(spec){route=spec;}},
     effect(callback){callback();},
     inject(names,callback){
+      if(names[0]==='redteam')return callback(this);
       assert.deepEqual(names,['connection','connection.authentication']);
       resolve=callback;
     },
@@ -322,4 +323,14 @@ test('the separate UI primes delayed owner injection before serving its first re
   assert.equal(await request(),403);
   dispose();
   assert.equal(await request(),503);
+});
+
+test('runtime recovery requires explicit confirmation and cannot be started from Web',async t=>{
+  const f=fixture(t,{admit:owner});
+  const url='/dsh-purge/runtime-repair';
+  assert.equal((await f.call(url,{method:'GET'})).status,200);
+  assert.equal((await f.call(url)).status,400);
+  const res=await f.call(url,{headers:{'x-purge-repair':'confirm'},body:{version:'0.3.0-rc.2',resources:'ignored'},unreadable:false});
+  assert.equal(res.status,409);
+  assert.equal(JSON.parse(res.body).ok,false);
 });

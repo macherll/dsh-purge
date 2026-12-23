@@ -4,6 +4,14 @@
 整合基线：**dsh-purge-community 1.8.0**（`kingcharleslzy-ai/dsh-purge`，commit `4d840b8`）
 发布版本：**1.2.0**（仓库 `macherll/dsh-purge`；版本号按本仓库主线 1.1.71 → 1.2.0 递增）
 
+## 〇、1.2.2 更新（2026-12-23）
+
+- 上游基线升级为 `dsh-purge-community` **1.8.22**（`kingcharleslzy-ai/dsh-purge`，tag `v1.8.22`），由 1.8.0 经三方合并（base 1.8.0 / ours 1.2.1 / theirs 1.8.22）得到。
+- 保留本仓库身份：安装脚本、更新源、市场索引、面板链接仍指向 `macherll/dsh-purge`；`lib/community.js` 的 `LEGACY_REPOSITORY` 与 `scripts/bootstrap-install.mjs` 仍接受 `kingcharleslzy-ai/dsh-purge` 的旧包身份；历史上游 PR/Issue 链接保留原样。
+- `lib/community.js` 的旧依赖规格迁移（`fromRelease`）现同时识别 `macherll/dsh-purge` 与 `kingcharleslzy-ai/dsh-purge` 的发行下载地址。
+- 1.2.1 对桌面 CLI 双调用形式的修复已由上游 `siblingCliText` 的 `dual` 识别覆盖，本版采用上游实现。
+- 下方一至六节为 1.2.0 基线的整合记录，保留原样。
+
 ## 一、三个来源
 
 | 代号 | 来源 | 版本 | 状态 | 处理方式 |

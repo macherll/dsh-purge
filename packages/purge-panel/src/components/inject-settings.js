@@ -19,11 +19,13 @@ function listText(list) {
 
 // 把服务端返回的 config 写进表单状态
 function applyConfig(cfg, setters) {
-  const presets = listText(cfg.excludePresets);
   const sessions = listText(cfg.excludeSessions);
   setters.setEnabled(cfg.enabled !== false);
-  setters.setPresetsText(presets);
   setters.setSessionsText(sessions);
+  setters.setRoutes({
+    excludeProviders: listText(cfg.excludeProviders),
+    excludeModels: listText(cfg.excludeModels),
+  });
   setters.setLayered(!!cfg.layers);
   setters.setLayers(
     cfg.layers
@@ -34,7 +36,6 @@ function applyConfig(cfg, setters) {
         }
       : { main: true, boost: true, protocol: true },
   );
-  setters.lastSavedPresets.current = presets;
   setters.lastSavedSessions.current = sessions;
 }
 
@@ -50,8 +51,8 @@ export function InjectSettings() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState({ kind: "idle", text: "" });
   const [enabled, setEnabled] = useState(false);
-  const [presetsText, setPresetsText] = useState("");
   const [sessionsText, setSessionsText] = useState("");
+  const [routes, setRoutes] = useState({});
   const [layers, setLayers] = useState({
     main: true,
     boost: true,
@@ -60,16 +61,14 @@ export function InjectSettings() {
   const [layered, setLayered] = useState(false);
   const [attempt, setAttempt] = useState(0);
   // 记录上次成功写入的列表值，避免失焦时无变化也触发 Loader 协调。
-  const lastSavedPresets = useRef("");
   const lastSavedSessions = useRef("");
 
   const setters = {
     setEnabled,
-    setPresetsText,
     setSessionsText,
+    setRoutes,
     setLayers,
     setLayered,
-    lastSavedPresets,
     lastSavedSessions,
   };
 
@@ -109,7 +108,15 @@ export function InjectSettings() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify(patch),
       });
-      applyConfig(verifiedConfig(d), setters);
+      const confirmed = verifiedConfig(d);
+      for (const field of ["excludeProviders", "excludeModels"]) {
+        if (
+          patch[field] &&
+          listText(confirmed[field]) !== listText([...new Set(patch[field])])
+        )
+          throw new Error(t("inject.invalid"));
+      }
+      applyConfig(confirmed, setters);
       setNotice({ kind: "ok", text: t("inject.saved") });
     } catch (e) {
       const msg = String(e && e.message ? e.message : e);
@@ -197,26 +204,7 @@ export function InjectSettings() {
       ),
     ),
 
-    h("h4", { style: { margin: "14px 0 6px" } }, t("inject.presets")),
-    h(
-      "p",
-      { style: { opacity: 0.75, margin: "0 0 6px", fontSize: "0.9em" } },
-      t("inject.presetsHint"),
-    ),
-    h("textarea", {
-      className: "dshpp-textarea",
-      rows: 2,
-      value: presetsText,
-      disabled,
-      placeholder: "roleplay, minimal",
-      onChange: (e) => setPresetsText(e.target.value),
-      onBlur: () => {
-        const next = parseList(presetsText);
-        if (listText(next) !== lastSavedPresets.current)
-          save({ excludePresets: next });
-      },
-    }),
-
+    h("p", { className: "dshpp-hint" }, t("page.selectScope")),
     h("h4", { style: { margin: "14px 0 6px" } }, t("inject.sessions")),
     h(
       "p",
@@ -236,5 +224,25 @@ export function InjectSettings() {
           save({ excludeSessions: next });
       },
     }),
+    h("h4", { style: { margin: "14px 0 6px" } }, t("inject.routes")),
+    h("p", { className: "dshpp-hint" }, t("inject.routesHint")),
+    ...Object.entries(routes).map(([field, value]) =>
+      h(
+        "label",
+        { key: field },
+        t("inject." + field),
+        h("textarea", {
+          key: JSON.stringify([field, value]),
+          rows: 2,
+          className: "dshpp-textarea",
+          disabled,
+          defaultValue: value,
+          onBlur: (event) => {
+            const next = parseList(event.target.value);
+            if (listText(next) !== value) save({ [field]: next });
+          },
+        }),
+      ),
+    ),
   );
 }

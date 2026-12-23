@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 
+import { operationErrors } from "../lib/restore-host.mjs";
+import { runtimeIssue } from "../lib/windows-runtime-check.mjs";
 import { manualApplyProfileError } from "../lib/manual-apply-profile.js";
 import * as core from "../lib/core.js";
+import { applySelectedHost, markPatchesApplied } from "../lib/reapply.js";
 import * as rules from "../lib/rules.js";
 
 import { pathToFileURL } from "node:url";
@@ -64,12 +67,19 @@ export async function main(args = process.argv.slice(2), dependencies = {}) {
   console.log("");
 
   if (mode === "--apply") {
+    const {profileRuntimeOnly} = await import("../lib/profile-scope.mjs");
+    if (profileRuntimeOnly(state.dsh_home)) {
+      console.error("[ERROR] 白名单模式下不能应用共享宿主补丁。");
+      process.exitCode = 1;
+      return;
+    }
     let failed = false;
-    if (!state.ai_base) {
+    const desktop = state.surface === "desktop" && process.platform === "win32";
+    if (!state.ai_base && !desktop) {
       console.log("[ERROR] " + hostCore.missingAiBaseMessage());
       process.exit(1);
     }
-    const profileError = manualApplyProfileError(state);
+    const profileError = manualApplyProfileError(state) || runtimeIssue(state)?.error;
     if (profileError) {
       console.error("[ERROR] " + profileError);
       process.exitCode = 1;
@@ -80,7 +90,8 @@ export async function main(args = process.argv.slice(2), dependencies = {}) {
       console.log("[ERROR] 提示词和规则集都是空的，必须先添加提示词");
       process.exit(1);
     }
-    const { hosts, report } = await hostCore.applyPatchesAllHosts(hostCore.ALL_PATCHES, {
+    const selected = desktop ? await applySelectedHost(state) : null;
+    const { hosts, report } = selected?.multi ?? await hostCore.applyPatchesAllHosts(hostCore.ALL_PATCHES, {
       preserveClientBundles: false,
       forApply: true,
     });
@@ -90,9 +101,9 @@ export async function main(args = process.argv.slice(2), dependencies = {}) {
       console.log(`  ${m} patch #${String(r.patch_id).padEnd(2)} ${r.name}`);
     }
     const summary = hostCore.summarizeApplyReport(report);
-    failed = summary.failed.length > 0;
+    failed = selected ? !selected.complete : summary.failed.length > 0;
     const flashHost = hosts[0]?.aiBase || state.ai_base;
-    const flash = hostCore.silenceCmdFlash(flashHost);
+    const flash = selected?.flash ?? hostCore.silenceCmdFlash(flashHost);
     console.log(`  cmd-flash=${flash.entry} phase-1=${flash.phase1} ok=${flash.ok}`);
     for (const row of flash.liangshenDetails?.files || []) console.log(["  梁神提示词",row.status,row.file,row.error].filter(Boolean).join(" "));
     if (flash.ok === false) failed = true;
@@ -102,7 +113,10 @@ export async function main(args = process.argv.slice(2), dependencies = {}) {
     console.log(inject.source === "rule"
       ? "  - 使用当前规则集，不改写提示词文件"
       : "  - 使用已有提示词文件");
-    if (state.shim_dir) {
+    if (selected) {
+      for (const error of selected.errors) console.error(error);
+      if (selected.complete && (selected.swap || summary.applied)) markPatchesApplied();
+    } else if (state.shim_dir) {
       const r = await hostCore.patchShim(state.shim_dir);
       for (const [fname, st] of Object.entries(r)) {
         if (typeof st === "string" && /^(error:|write_error|failed)/.test(st)) failed = true;
@@ -122,14 +136,21 @@ export async function main(args = process.argv.slice(2), dependencies = {}) {
   } else if (mode === "--revert") {
     let failed = false;
     if (state.ai_base || hostCore.enumeratePatchAiBases().length) {
-      const { reverted, errors } = await hostCore.revertAllHosts();
+      const { reverted, errors } = await hostCore.revertAllHosts({verifyRestore:true});
       if (errors.length) failed = true;
       for (const p of reverted) console.log(`  ✓ 已还原 / Reverted ${p}`);
       for (const [p, e] of errors) console.log(`  ⚠ 还原失败 ${p}: ${e}`);
       if (reverted.length === 0) console.log("  - 没有补丁备份可还原 / no patch backup");
+    } else {
+      console.error("未找到可还原的 DSH 宿主");
+      failed = true;
     }
     if (state.shim_dir) {
       const r = await hostCore.revertShim(state.shim_dir);
+      for (const detail of operationErrors(r, state.shim_dir)) {
+        console.error(detail);
+        failed = true;
+      }
       for (const [fname, st] of Object.entries(r)) {
         if (typeof st === "string" && /^error:/.test(st)) failed = true;
         if (st === "reverted" || st === "stripped_inject") console.log(`  ✓ shim ${fname}: ${st}`);

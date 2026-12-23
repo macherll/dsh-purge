@@ -6,7 +6,7 @@ import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as wait } from 'node:timers/promises';
-import { WINDOWS_ASAR_HANDOFF_PS1, readWindowsAsarHandoff } from '../lib/windows-asar-handoff.js';
+import { sourceHandoffScript, readWindowsAsarHandoff } from '../lib/windows-asar-handoff.js';
 
 // 夹具用 import.meta.url 定位：Windows 上 cwd 可能被外层脚本改掉，
 // 用 cwd 拼接时（path.resolve 相对写法）会指向不存在的路径。
@@ -69,7 +69,7 @@ test('Windows native sharing violation retries, permanent collision fails withou
   const helper = path.join(root,'helper.ps1');
   let fixtureRoot;
   try {
-    fs.writeFileSync(helper,WINDOWS_ASAR_HANDOFF_PS1,'utf8');
+    fs.writeFileSync(helper,sourceHandoffScript(),'utf8');
     const output=execFileSync('powershell.exe',['-NoProfile','-ExecutionPolicy','Bypass','-File',
       FIXTURE_ERRORS,'-Helper',helper],{encoding:'utf8',timeout:75000});
     const result=JSON.parse(output.replace(/^\uFEFF/,'')); fixtureRoot=result.root;
@@ -119,6 +119,7 @@ for (const [scenario, script, exitCode] of [
   fs.writeFileSync(asar, 'original');
   const statePath = asar + '.purge-handoff.json';
   scheduleWindowsAsarHandoff({exe:process.execPath, asar}, {
+    selectWorker:()=>null, // Inject faults in the source launcher only.
     spawn(command, args, options) {
       const {token} = JSON.parse(fs.readFileSync(statePath, 'utf8'));
       const helper = path.join(os.tmpdir(), 'dsh-purge-handoff-' + token + '.ps1');
@@ -140,6 +141,9 @@ for (const [scenario, script, exitCode] of [
   assert.match(state.detail, /broker_exit_code=1/);
   // On locked-down systems a short-lived helper may disappear before a handle opens.
   const observed = /child_exit_code=(\d+|unknown)/.exec(log)?.[1];
+  assert.equal(state.error.stage,'child_exit',JSON.stringify(state));
+  assert.equal(state.error.child_exit_code,observed==='unknown'?null:Number(observed));
+  assert.equal(state.error.broker_exit_code,1);
   assert.ok(observed === String(exitCode) || observed === 'unknown', log);
   assert.equal(fs.readFileSync(asar, 'utf8'), 'original');
 });
@@ -150,7 +154,7 @@ test('concurrent state readers see complete JSON through archive lock retries an
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'purge-state-json-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const helper = path.join(root, 'helper.ps1');
-  fs.writeFileSync(helper, WINDOWS_ASAR_HANDOFF_PS1, 'utf8');
+  fs.writeFileSync(helper, sourceHandoffScript(), 'utf8');
   const fixture = fileURLToPath(new URL('./fixtures/windows-handoff-state-reader.ps1', import.meta.url));
   for (let round = 1; round <= 3; round++) {
     const stdout = execFileSync('powershell.exe', ['-NoProfile', '-File', fixture, '-Helper', helper],
@@ -184,4 +188,38 @@ throw 'Unexpected success for an invalid process handle'
 `);
   const output = execFileSync('powershell.exe', ['-NoProfile','-File',file], {encoding:'utf8'});
   assert.match(output, /IsProcessInJob win32_code=6/);
+});
+
+test('#450 a real failed job query retains its native code and never reports a helper exit', {
+  skip:process.platform!=='win32',
+},async t=>{
+  const {scheduleWindowsAsarHandoff}=await import('../lib/windows-asar-handoff.js');
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'purge-query-failure-'));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const asar=path.join(root,'app.asar');
+  fs.writeFileSync(asar,'original');
+  const {handoff}=scheduleWindowsAsarHandoff({exe:process.execPath,asar},{
+    selectWorker:()=>null, // Inject faults in the source launcher only.
+    spawn(command,args,options) {
+      // Inject an invalid process handle before the launch decision.
+      const script=Buffer.from(args.at(-1),'base64').toString('utf16le');
+      const invalid=script.replace('[Diagnostics.Process]::GetCurrentProcess().Handle','[IntPtr]::Zero');
+      assert.notEqual(script,invalid);
+      args[args.length-1]=Buffer.from(invalid,'utf16le').toString('base64');
+      return spawn(command,args,options);
+    }
+  });
+  t.after(()=>fs.rmSync(path.join(os.tmpdir(),'dsh-purge-handoff-'+handoff.token+'.ps1'),{force:true}));
+  let result;
+  for(let i=0;i<100;i++) {
+    await wait(150);
+    result=readWindowsAsarHandoff(asar);
+    if(result?.phase==='failed')break;
+  }
+  assert.equal(result?.phase,'failed',JSON.stringify(result));
+  assert.equal(result.error.stage,'job_query',JSON.stringify(result));
+  assert.equal(result.error.win32_code,6);
+  assert.equal(result.error.child_pid,null);
+  assert.doesNotMatch(result.detail,/child_exit_code/);
+  assert.equal(fs.readFileSync(asar,'utf8'),'original');
 });

@@ -4,8 +4,15 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 const repo = "macherll/dsh-purge";
+// 本仓库 1.2.0 起（基于社区版 1.8.0）的正式版本才带 dsh.bundle，进入市场索引。
+const isMarketTag = (tag) => {
+  const m = /^v(\d+)\.(\d+)\.(\d+)$/.exec(tag || "");
+  if (!m) return false;
+  const major = Number(m[1]), minor = Number(m[2]);
+  return major > 1 || (major === 1 && minor >= 2);
+};
 export function buildMarket(releases, git = (args) => execFileSync("git", args, { encoding: "utf8" }).trim()) {
-  const versions = releases.filter((r) => !r.draft && !r.prerelease && /^v1\.(?:[7-9]|[1-9]\d)\.\d+$|^v1\.6\.(?:[5-9]|[1-9]\d)$|^v[2-9]\d*\.\d+\.\d+$/.test(r.tag_name))
+  const versions = releases.filter((r) => !r.draft && !r.prerelease && isMarketTag(r.tag_name))
     .map((r) => {
       const version = r.tag_name.slice(1);
       if (!r.assets?.some((a) => a.name === `dsh-purge-community-${version}.tgz`)) return null;
@@ -18,7 +25,7 @@ export function buildMarket(releases, git = (args) => execFileSync("git", args, 
       return { version, publishTimestamp, source: { type: "git", url: `https://github.com/${repo}`, commit },
         engines: { dsh: manifest.dsh.compatibility?.dsh || ">=0.2.1-rc.1 <0.2.2-0" } };
     }).filter(Boolean).sort((a,b) => b.publishTimestamp-a.publishTimestamp);
-  if (!versions.length) throw Error("No published market-qualified release (>=1.6.5)");
+  if (!versions.length) throw Error("No published market-qualified release (>=1.2.0)");
   return { format: 1, title: { en: "dsh-purge Community", zh: "dsh-purge Community 插件源" },
     description: { en: "Verified releases maintained by macherll.", zh: "macherll 维护的正式发行版本。" },
     plugins: [{ name: "dsh-purge-community", title: { en: "dsh-purge Community", zh: "dsh-purge Community" },
